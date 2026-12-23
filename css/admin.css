@@ -1,0 +1,8 @@
+body.admin{overflow:auto}
+.admin main{width:min(420px,100%);margin:auto;padding:24px 16px}
+.admin .brand{margin-bottom:20px}
+#stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:#0d1316;border:1px solid var(--line);border-radius:14px;padding:18px}
+.card strong{display:block;font-size:30px;color:var(--lime)}.card span{font-size:13px;color:#8d9a93}
+.card.big,#stats .primary{grid-column:1/-1}.card.big strong{font-size:56px}
+.admin .modal p{font-size:13px}
