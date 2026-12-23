@@ -24,6 +24,9 @@ let session = store.get('noxa-session'), privateKey = null, me = null;
 let chats = [], activeId = null, pollTimer = null, lastDrawn = '', run = 0;
 let messages = new Map(), convs = [], members = [], people = [], blocks = [], fetchedAll = 0, newest = 0;
 const chatKeys = new Map();
+const avatars = new Map(); // profile photos, downloaded only when they change
+let replyTo = null;
+let status = new Map(), serverNow = 0, newestAt = null; // online, delivered and read
 
 function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 3500); }
 
@@ -101,6 +104,8 @@ async function signOut() {
   store.remove('noxa-session');
   session = privateKey = me = null; chats = []; activeId = null; chatKeys.clear(); lastDrawn = '';
   messages = new Map(); convs = []; members = []; people = []; blocks = []; fetchedAll = newest = 0; NoxaMedia.clear();
+  status = new Map(); serverNow = 0; newestAt = null;
+  avatars.clear(); setReply(null);
   $('chatList').replaceChildren(); $('thread').replaceChildren(); $('input').value = '';
   $('main').classList.remove('mobile-open');
   document.querySelectorAll('.modal-layer').forEach(m => m.classList.remove('open'));
@@ -147,7 +152,7 @@ async function refresh() {
   const since = newest ? `&created_at=gt.${new Date(newest - 10000).toISOString()}` : '';
   const recent = await api(`/rest/v1/messages?select=*&order=created_at.desc&limit=500${since}`);
   if (mine !== run) return;
-  recent.forEach(m => { messages.set(m.id, m); newest = Math.max(newest, Date.parse(m.created_at)); });
+  recent.forEach(m => { messages.set(m.id, m); if (Date.parse(m.created_at) >= newest) { newest = Date.parse(m.created_at); newestAt = m.created_at; } });
   if (Date.now() - fetchedAll > 15000 || recent.some(m => !convs.some(c => c.id === m.conversation_id))) {
     const all = await Promise.all([
       api('/rest/v1/conversations?select=*'), api('/rest/v1/members?select=*'),
@@ -155,6 +160,7 @@ async function refresh() {
     ]);
     if (mine !== run) return;
     [convs, members, people, blocks] = all; fetchedAll = Date.now();
+    await syncAvatars(mine);
   }
   chats = convs.map(c => {
     const rows = members.filter(m => m.conversation_id === c.id);
@@ -163,8 +169,79 @@ async function refresh() {
     return { ...c, others, other, mine: rows.find(m => m.user_id === me.id), title: c.is_group ? c.name : other?.display_name, blocked: !!other && blocks.some(b => b.blocked === other.id), last: chatMessages(c.id).pop() };
   }).filter(c => c.mine && c.title)
     .sort((a, b) => (b.last?.created_at || b.created_at).localeCompare(a.last?.created_at || a.created_at));
+  await syncStatus(mine);
   await drawList(mine);
   await drawThread(mine);
+}
+// Tell the server I am here and what I have received and seen; get the same back about others.
+async function syncStatus(mine) {
+  const looking = !document.hidden && (window.innerWidth > 720 || $('main').classList.contains('mobile-open'));
+  const data = await api('/rest/v1/rpc/sync_status', { method: 'POST', body: { upto: newestAt, seen_chat: looking ? activeId : null } }).catch(() => null);
+  if (mine !== run || !data) return;
+  serverNow = Date.parse(data.now);
+  status = new Map(data.chats.map(s => [s.chat, s]));
+}
+function presenceText(chat) {
+  const seen = status.get(chat.id)?.seen;
+  if (!seen) return `@${chat.other.handle}`;
+  return serverNow - Date.parse(seen) < 20000 ? 'online' : `last seen ${clock(seen)}`;
+}
+// One tick: sent. Two: delivered to their phone. Two blue: seen.
+function drawTicks(chat) {
+  const s = status.get(chat.id) || {};
+  $('thread').querySelectorAll('.msg.out').forEach(row => {
+    const at = Number(row.dataset.at), tick = row.querySelector('.tick');
+    const state = s.read && Date.parse(s.read) >= at ? 'read' : s.delivered && Date.parse(s.delivered) >= at ? 'delivered' : 'sent';
+    tick.textContent = state === 'sent' ? '✓' : '✓✓';
+    tick.className = `tick ${state}`;
+    tick.title = state === 'read' ? 'Seen' : state === 'delivered' ? 'Delivered' : 'Sent';
+  });
+}
+async function syncAvatars(mine) {
+  const have = await api('/rest/v1/avatars?select=user_id,updated_at').catch(() => null);
+  if (mine !== run || !have) return;
+  const stale = have.filter(a => avatars.get(a.user_id)?.updated_at !== a.updated_at).map(a => a.user_id);
+  const fresh = stale.length ? await api(`/rest/v1/avatars?select=user_id,image,updated_at&user_id=in.(${stale.join(',')})`).catch(() => []) : [];
+  if (mine !== run) return;
+  fresh.forEach(a => avatars.set(a.user_id, a));
+  for (const id of avatars.keys()) if (!have.some(a => a.user_id === id)) avatars.delete(id);
+  paintAv($('myAv'), me.display_name, me.id);
+  $('photoRemove').hidden = !avatars.has(me.id);
+}
+function paintAv(node, name, userId) {
+  const image = avatars.get(userId)?.image;
+  if (!image) { node.textContent = initials(name); return node; }
+  if (node.firstElementChild?.getAttribute('src') !== image) { const img = el('img'); img.alt = ''; img.src = image; node.replaceChildren(img); }
+  return node;
+}
+// A square, small copy of the chosen picture. Hidden details such as location are dropped.
+async function savePhoto(file) {
+  try {
+    let image = null;
+    if (file) {
+      const pic = await createImageBitmap(file), side = Math.min(pic.width, pic.height);
+      const canvas = el('canvas'); canvas.width = canvas.height = 192;
+      canvas.getContext('2d').drawImage(pic, (pic.width - side) / 2, (pic.height - side) / 2, side, side, 0, 0, 192, 192);
+      image = canvas.toDataURL('image/jpeg', 0.8);
+    }
+    await api('/rest/v1/rpc/set_avatar', { method: 'POST', body: { new_image: image } });
+    toast(image ? 'Profile photo saved.' : 'Profile photo removed.'); fetchedAll = 0; poll();
+  } catch (e) { toast(e.message || 'Could not use that picture.'); }
+}
+function setReply(id, name, text) {
+  replyTo = id;
+  $('replyBar').hidden = !id;
+  if (id) { $('replyName').textContent = `Replying to ${name}`; $('replyText').textContent = text; }
+}
+const senderName = m => m.sender_id === me.id ? 'You' : people.find(p => p.id === m.sender_id)?.display_name || 'Former member';
+// The quote is looked up from the original message, so it cannot be faked by the sender.
+async function quote(chat, id) {
+  const original = messages.get(id), box = el('button', 'quote');
+  box.type = 'button';
+  if (!original || original.conversation_id !== chat.id || !live(original)) { box.textContent = 'Original message is no longer available'; return box; }
+  box.append(el('strong', '', senderName(original)), el('span', '', NoxaMedia.preview(await read(chat, original))));
+  box.onclick = () => $('thread').querySelector(`.msg[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  return box;
 }
 async function drawList(mine) {
   const q = $('search').value.toLowerCase().trim();
@@ -176,7 +253,7 @@ async function drawList(mine) {
     const meta = el('span', 'meta'), top = el('span');
     top.append(el('strong', '', c.title), el('time', '', c.last ? clock(c.last.created_at) : ''));
     meta.append(top, el('p', '', preview));
-    b.append(el('span', `av ${c.is_group ? 'av-dc' : 'av-ak'}`, initials(c.title)), meta);
+    b.append(paintAv(el('span', `av ${c.is_group ? 'av-dc' : 'av-ak'}`), c.title, c.other?.id), meta);
     b.onclick = () => openChat(c.id);
     return b;
   }));
@@ -185,11 +262,12 @@ async function drawList(mine) {
 let drawing = false;
 async function drawThread(mine) {
   const chat = chats.find(c => c.id === activeId);
-  $('composer').hidden = $('chatActions').hidden = $('chatRibbon').hidden = !chat;
+  $('chatActions').hidden = $('chatRibbon').hidden = !chat;
+  $('composer').hidden = !chat || NoxaMedia.recording();
   if (!chat) { $('headName').textContent = 'NOXA'; $('headStatus').textContent = 'Choose a chat'; $('headAv').textContent = 'N'; $('thread').replaceChildren(); lastDrawn = ''; return; }
   $('headName').textContent = chat.title;
-  $('headStatus').textContent = chat.is_group ? ['You', ...chat.others.map(p => p.display_name)].join(', ') : `@${chat.other.handle}`;
-  $('headAv').textContent = initials(chat.title);
+  $('headStatus').textContent = chat.is_group ? ['You', ...chat.others.map(p => p.display_name)].join(', ') : presenceText(chat);
+  paintAv($('headAv'), chat.title, chat.other?.id);
   $('timerBtn').textContent = `Disappearing: ${TIMERS.find(t => t[0] === chat.timer_seconds)[1]}`;
   $('safetyBtn').hidden = chat.is_group;
   $('blockBtn').textContent = chat.is_group ? 'Leave' : chat.blocked ? 'Unblock' : 'Block';
@@ -215,14 +293,27 @@ async function drawThread(mine) {
       row.dataset.id = m.id;
       if (chat.is_group && !out) stack.append(el('time', '', people.find(p => p.id === m.sender_id)?.display_name || 'Former member'));
       NoxaMedia.fill(bubble, text, m);
-      stack.append(bubble, el('time', '', clock(m.created_at)));
+      const { reply } = NoxaMedia.unwrap(text);
+      if (reply) {
+        const box = await quote(chat, reply);
+        if (mine !== run || chat.id !== activeId) return;
+        bubble.prepend(box);
+      }
+      const time = el('time', '', clock(m.created_at));
+      if (out) { row.dataset.at = Date.parse(m.created_at); time.append(el('span', 'tick')); }
+      const answer = el('button', 'reply-btn', '↩ Reply');
+      answer.type = 'button';
+      answer.onclick = () => { setReply(m.id, senderName(m), NoxaMedia.preview(text)); $('input').focus(); };
+      time.append(answer);
+      stack.append(bubble, time);
       row.append(stack); t.append(row); added++;
     }
+    drawTicks(chat);
     if (added && atBottom) t.scrollTop = t.scrollHeight;
   } finally { drawing = false; }
 }
 function openChat(id) {
-  if (id !== activeId) { activeId = id; lastDrawn = ''; $('input').value = ''; $('thread').replaceChildren(); }
+  if (id !== activeId) { activeId = id; lastDrawn = ''; $('input').value = ''; $('thread').replaceChildren(); setReply(null); }
   if (!convs.some(c => c.id === id)) fetchedAll = 0;
   $('main').classList.add('mobile-open');
   poll();
@@ -241,10 +332,11 @@ async function post(chat, content, extra = {}) {
 }
 async function send(e) {
   e.preventDefault();
-  const chat = chats.find(c => c.id === activeId), text = $('input').value.trim().replace(/\u0001/g, '');
+  const chat = chats.find(c => c.id === activeId), text = $('input').value.trim().replace(/[\u0001\u0002]/g, '');
   if (!chat || !text || send.busy) return;
   send.busy = true;
-  try { await post(chat, text); if (activeId === chat.id) $('input').value = ''; poll(); }
+  const reply = replyTo;
+  try { await post(chat, reply ? '\u0002' + JSON.stringify({ r: reply, t: text }) : text); if (activeId === chat.id) { $('input').value = ''; setReply(null); } poll(); }
   catch (err) { toast(/blocked/.test(err.message) ? 'Messages are blocked in this chat.' : err.message); }
   finally { send.busy = false; }
 }
@@ -285,6 +377,10 @@ document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $(b.dat
 $('copyInvite').onclick = async () => { try { await navigator.clipboard.writeText($('inviteLink').value); toast('Link copied.'); } catch { $('inviteLink').select(); toast('Press and hold the link to copy it.'); } };
 $('saveQr').onclick = () => { const a = el('a'); a.href = $('inviteQr').toDataURL('image/png'); a.download = `noxa-qr-${me.handle}.png`; a.click(); };
 $('signOutBtn').onclick = signOut;
+$('replyCancel').onclick = () => setReply(null);
+$('photoBtn').onclick = () => $('photoInput').click();
+$('photoInput').onchange = e => { if (e.target.files[0]) savePhoto(e.target.files[0]); e.target.value = ''; };
+$('photoRemove').onclick = () => savePhoto(null);
 $('deleteBtn').onclick = async () => {
   if (!confirm('Delete your account and all its chats for good?')) return;
   try { await api('/rest/v1/rpc/delete_account', { method: 'POST', body: {} }); await signOut(); setMode(true); toast('Account deleted.'); }
