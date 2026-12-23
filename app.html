@@ -18,7 +18,7 @@
     </div>
     <div class="search"><span>⌕</span><input id="search" type="search" placeholder="Search chats" aria-label="Search chats" /></div>
     <div class="list" id="chatList"></div>
-    <div class="side-foot"><div class="me"><span class="av av-me">ME</span><div><strong id="myName"></strong><small id="myHandle"></small></div><button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button></div></div>
+    <div class="side-foot"><div class="me"><span class="av av-me" id="myAv">ME</span><div><strong id="myName"></strong><small id="myHandle"></small></div><button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button></div></div>
   </aside>
   <main class="main" id="main">
     <header class="chat-head">
@@ -33,10 +33,13 @@
     </header>
     <div class="chat-ribbon" id="chatRibbon" hidden><span>⌁ Encrypted</span><button id="timerBtn">Disappearing: Off</button></div>
     <section class="thread" id="thread" aria-label="Conversation"></section>
+    <div class="bar" id="replyBar" hidden><div><strong id="replyName"></strong><span id="replyText"></span></div><button type="button" id="replyCancel" aria-label="Cancel reply">×</button></div>
+    <div class="bar" id="recordBar" hidden><div><strong>● Recording</strong><span id="recordTime">0:00</span></div><button type="button" id="recordCancel">Cancel</button><button type="button" class="go" id="recordSend">Send</button></div>
     <form class="composer" id="composer" hidden>
       <button type="button" class="comp-btn" id="attachBtn" aria-label="Send photo or video">＋</button>
       <input type="file" id="fileInput" accept="image/*,video/mp4,video/webm,video/quicktime" hidden />
       <div class="input-wrap"><textarea id="input" rows="2" maxlength="4000" placeholder="Write a private message…" aria-label="Message"></textarea></div>
+      <button type="button" class="comp-btn" id="micBtn" aria-label="Record a voice message">🎤</button>
       <button class="send" type="submit" aria-label="Send message">➤</button>
     </form>
     <p class="hint">Photos and videos up to 20 MB</p>
@@ -82,6 +85,8 @@
   <div class="modal center-modal">
     <button class="modal-x" data-close="settings">×</button>
     <h2>Settings</h2><p class="center-sub">Send this link to a friend so they can message you.</p>
+    <div class="setting"><div><strong>Profile photo</strong><small>Seen by people you chat with.</small></div><button class="text-btn" id="photoBtn">Choose</button><button class="text-btn danger-text" id="photoRemove" hidden>Remove</button></div>
+    <input type="file" id="photoInput" accept="image/*" hidden />
     <div class="invite-box"><input id="inviteLink" readonly aria-label="Your invite link" /><button id="copyInvite">Copy</button></div>
     <canvas id="inviteQr" role="img" aria-label="Your invite QR code"></canvas>
     <button class="text-btn" id="saveQr">Save QR code</button>
