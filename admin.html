@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://aidrndnxmezbqmgjsyzr.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'none'; form-action 'self'" />
+<meta name="referrer" content="no-referrer" />
+<meta name="theme-color" content="#07090b" /><title>NOXA — Owner dashboard</title>
+<link rel="icon" href="icons/icon-192.png" /><link rel="apple-touch-icon" href="icons/icon-192.png" />
+<link rel="stylesheet" href="css/app.css" />
+<meta name="robots" content="noindex" />
+<link rel="stylesheet" href="css/admin.css" />
+</head>
+<body class="admin">
+<main>
+  <div class="brand"><span class="brand-mark">N</span><span class="brand-word">NOXA</span></div>
+  <form class="modal" id="loginForm">
+    <h2>Owner dashboard</h2><p>Sign in with your NOXA account.</p>
+    <label for="handle">Username</label><input id="handle" type="text" autocomplete="username" autocapitalize="none" required />
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required />
+    <button class="primary" type="submit" id="loginBtn">Sign in</button>
+  </form>
+  <form class="modal" id="claimForm" hidden>
+    <h2>First time</h2><p>Enter your one-time owner code.</p>
+    <input id="code" type="text" autocapitalize="characters" autocomplete="off" aria-label="Owner code" required />
+    <button class="primary" type="submit">Make me the owner</button>
+  </form>
+  <section id="stats" hidden>
+    <div class="card big"><strong id="users">0</strong><span>Total users</span></div>
+    <div class="card"><strong id="today">0</strong><span>Joined today</span></div>
+    <div class="card"><strong id="week">0</strong><span>Joined in 7 days</span></div>
+    <div class="card"><strong id="groups">0</strong><span>Groups</span></div>
+    <div class="card"><strong id="messages">0</strong><span>Messages stored now</span></div>
+    <button class="primary" id="refreshBtn">Refresh</button>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="js/config.js"></script>
+<script src="js/crypto.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>

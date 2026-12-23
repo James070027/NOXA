@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://aidrndnxmezbqmgjsyzr.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'none'; form-action 'self'" />
+<meta name="referrer" content="no-referrer" />
+<meta name="theme-color" content="#07090b" /><title>NOXA — Messages</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icons/icon-192.png" /><link rel="apple-touch-icon" href="icons/icon-192.png" />
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="side-head">
+      <a class="brand" href="index.html"><span class="brand-mark">N</span><span class="brand-word">NOXA</span></a>
+      <button class="icon-btn" id="newChatBtn" aria-label="New chat">✎</button>
+    </div>
+    <div class="search"><span>⌕</span><input id="search" type="search" placeholder="Search chats" aria-label="Search chats" /></div>
+    <div class="list" id="chatList"></div>
+    <div class="side-foot"><div class="me"><span class="av av-me">ME</span><div><strong id="myName"></strong><small id="myHandle"></small></div><button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button></div></div>
+  </aside>
+  <main class="main" id="main">
+    <header class="chat-head">
+      <button class="back" id="backBtn" aria-label="Back to chats">←</button>
+      <div class="person"><span class="av av-ak" id="headAv">N</span><div><h1 id="headName">NOXA</h1><p id="headStatus">Choose a chat</p></div></div>
+      <div class="head-actions" id="chatActions" hidden>
+        <button class="icon-btn" id="voiceBtn" aria-label="Voice call">☎</button>
+        <button class="icon-btn" id="videoBtn" aria-label="Video call">▣</button>
+        <button class="text-btn" id="safetyBtn">Safety</button>
+        <button class="text-btn danger-text" id="blockBtn">Block</button>
+      </div>
+    </header>
+    <div class="chat-ribbon" id="chatRibbon" hidden><span>⌁ Encrypted</span><button id="timerBtn">Disappearing: Off</button></div>
+    <section class="thread" id="thread" aria-label="Conversation"></section>
+    <form class="composer" id="composer" hidden>
+      <button type="button" class="comp-btn" id="attachBtn" aria-label="Send photo or video">＋</button>
+      <input type="file" id="fileInput" accept="image/*,video/mp4,video/webm,video/quicktime" hidden />
+      <div class="input-wrap"><textarea id="input" rows="2" maxlength="4000" placeholder="Write a private message…" aria-label="Message"></textarea></div>
+      <button class="send" type="submit" aria-label="Send message">➤</button>
+    </form>
+    <p class="hint">Photos and videos up to 20 MB</p>
+  </main>
+</div>
+
+<div class="modal-layer" id="authScreen">
+  <form class="modal onboard" id="authForm" novalidate>
+    <div class="modal-brand"><span class="brand-mark">N</span><span class="brand-word">NOXA</span></div>
+    <h2 id="authTitle">Create a private account.</h2>
+    <p>No phone number. No email.</p>
+    <div id="nameFields"><label for="displayName">Your name</label><input id="displayName" maxlength="40" autocomplete="nickname" /></div>
+    <label for="handle">Username</label><input id="handle" type="text" maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false" />
+    <label for="password">Password</label><input id="password" type="password" autocomplete="new-password" />
+    <div id="confirmFields"><label for="password2">Password again</label><input id="password2" type="password" autocomplete="new-password" />
+      <small class="secure-note">Write your password down somewhere safe. If you lose it, nobody can recover your account or messages.</small></div>
+    <button class="primary" type="submit" id="authBtn">Create account</button>
+    <button class="skip" type="button" id="switchBtn">I already have an account</button>
+  </form>
+</div>
+
+<div class="modal-layer" id="newChat">
+  <form class="modal center-modal" id="newForm">
+    <button type="button" class="modal-x" data-close="newChat">×</button>
+    <h2>New chat</h2><p class="center-sub">Enter your friend’s exact username.</p>
+    <input id="newHandle" type="text" maxlength="25" autocapitalize="none" spellcheck="false" aria-label="Friend’s username" />
+    <button class="primary" type="submit">Start chat</button>
+    <button class="skip" type="button" id="groupBtn">Make a group (up to 4 people)</button>
+  </form>
+</div>
+
+<div class="modal-layer" id="newGroup">
+  <form class="modal center-modal" id="groupForm">
+    <button type="button" class="modal-x" data-close="newGroup">×</button>
+    <h2>New group</h2><p class="center-sub">Choose 2 or 3 friends.</p>
+    <input id="groupName" type="text" maxlength="40" placeholder="Group name" aria-label="Group name" />
+    <div id="contactList"></div>
+    <button class="primary" type="submit">Create group</button>
+  </form>
+</div>
+
+<div class="modal-layer" id="settings">
+  <div class="modal center-modal">
+    <button class="modal-x" data-close="settings">×</button>
+    <h2>Settings</h2><p class="center-sub">Send this link to a friend so they can message you.</p>
+    <div class="invite-box"><input id="inviteLink" readonly aria-label="Your invite link" /><button id="copyInvite">Copy</button></div>
+    <canvas id="inviteQr" role="img" aria-label="Your invite QR code"></canvas>
+    <button class="text-btn" id="saveQr">Save QR code</button>
+    <div class="setting"><div><strong>Notifications</strong><small id="pushState">Alerts for new messages and calls.</small></div><button class="text-btn" id="pushBtn">Turn on</button></div>
+    <div class="setting"><div><strong>Sign out</strong><small>Removes your key from this device.</small></div><button class="text-btn" id="signOutBtn">Sign out</button></div>
+    <div class="setting danger-setting"><div><strong>Delete account</strong><small>Erases your account and chats.</small></div><button class="text-btn danger-text" id="deleteBtn">Delete</button></div>
+  </div>
+</div>
+
+<div class="modal-layer" id="callScreen">
+  <div class="call-screen">
+    <h2 id="callName"></h2><p id="callStatus"></p>
+    <div id="videos"></div>
+    <div class="call-controls" id="incomingControls"><button id="declineCall" class="end">Decline</button><button id="acceptCall" class="accept">Answer</button></div>
+    <div class="call-controls" id="liveControls"><button id="muteCall">Mute</button><button id="cameraCall">Camera off</button><button id="endCall" class="end">End</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="js/config.js"></script>
+<script src="js/vendor/qrcode.js"></script>
+<script src="js/crypto.js"></script>
+<script src="js/push.js"></script>
+<script src="js/media.js"></script>
+<script src="js/calls.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
