@@ -44,3 +44,14 @@
 #contactList{max-height:220px;overflow:auto;text-align:left;margin-top:8px}#contactList .check{font-size:13px;padding:6px 0}
 @media(max-width:720px){.head-actions .text-btn{font-size:10px}}
 #inviteQr{display:block;width:200px;height:200px;margin:16px auto 6px;border-radius:12px}#saveQr{display:block;margin:0 auto 8px;font-size:12px}
+.tick{margin-left:5px;font-size:11px;letter-spacing:-.15em}.tick.read{color:#4fc3f7}
+.av img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.bar{display:flex;align-items:center;gap:10px;margin:0 11px 6px;padding:9px 12px;background:#101619;border:1px solid var(--line);border-radius:12px;font-size:12px}
+.bar>div{flex:1;min-width:0}.bar strong{display:block;color:var(--lime)}.bar span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#9aa8a0}
+.bar button{border:1px solid var(--line);background:#131b17;border-radius:999px;padding:8px 14px}.bar button.go{background:var(--lime);color:#090c0a}
+#recordBar strong{color:#ff8f8f}
+.quote{display:block;width:100%;text-align:left;margin-bottom:6px;padding:5px 9px;border:0;border-left:3px solid var(--lime);border-radius:6px;background:rgba(0,0,0,.28);font-size:11px;color:#9aa8a0}
+.quote strong,.quote span{display:block;max-width:220px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.quote strong{color:var(--lime)}
+.reply-btn{margin-left:10px;border:0;background:none;color:#8a988f;font-size:11px;padding:2px 4px}
+.bubble audio{display:block;width:230px;max-width:100%}
+#micBtn{font-size:17px}
