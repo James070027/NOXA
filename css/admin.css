@@ -6,3 +6,4 @@ body.admin{overflow:auto}
 .card strong{display:block;font-size:30px;color:var(--lime)}.card span{font-size:13px;color:#8d9a93}
 .card.big,#stats .primary{grid-column:1/-1}.card.big strong{font-size:56px}
 .admin .modal p{font-size:13px}
+.report{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);overflow-wrap:anywhere}.report p{font-size:13px;margin-top:6px;color:#8d9a93}#stats .report .primary{margin-top:10px}

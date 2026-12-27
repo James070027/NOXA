@@ -1,0 +1,8 @@
+.ai{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:760px;margin:0 auto}
+.back-link{font-size:22px;padding:4px 8px}
+.notice{padding:9px 14px;font-size:12px;line-height:1.5;color:#c9d3cc;background:#1c1a10}
+.ai .thread{padding:16px 14px}
+.ai .bubble{font-size:14px}
+.ai .stack{max-width:86%}
+.ai .composer{margin:0 11px 12px}
+.ai textarea{font-size:16px!important}
