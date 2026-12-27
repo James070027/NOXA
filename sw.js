@@ -1,6 +1,6 @@
 // Gets fresh files when online; uses the saved copy when offline.
-const CACHE='noxa-v6';
-const FILES=['./','index.html','app.html','css/landing.css','css/app.css','js/config.js','js/landing.js','js/crypto.js','js/push.js','js/media.js','js/calls.js','js/vendor/qrcode.js','js/app.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
+const CACHE='noxa-v12';
+const FILES=['./','index.html','app.html','css/landing.css','css/app.css','js/config.js','js/landing.js','js/crypto.js','js/push.js','js/media.js','js/calls.js','js/vendor/qrcode.js','js/extras.js','js/app.js','js/more.js','js/world.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));
 self.addEventListener('fetch',e=>{
   const url=new URL(e.request.url);

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://aidrndnxmezbqmgjsyzr.supabase.co https://*.workers.dev; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" />
+<meta name="referrer" content="no-referrer" />
+<meta name="theme-color" content="#07090b" /><title>NOXA AI</title>
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="stylesheet" href="css/app.css" />
+<link rel="stylesheet" href="css/ai.css" />
+</head>
+<body>
+<main class="ai">
+  <header class="chat-head"><a class="back-link" href="app.html" aria-label="Back to chats">←</a><div class="person"><span class="brand-mark">✦</span><div><h1>NOXA AI</h1><p>Can make mistakes</p></div></div><button class="text-btn" id="clear">Clear</button></header>
+  <p class="notice">What you type here is <strong>not end-to-end encrypted</strong>. It is sent to an AI service to get an answer. NOXA AI cannot read your other chats.</p>
+  <section class="thread" id="thread" aria-live="polite"></section>
+  <form class="composer" id="form"><div class="input-wrap"><textarea id="input" rows="2" maxlength="2000" placeholder="Ask NOXA AI…" aria-label="Your question"></textarea></div><button class="send" type="submit" aria-label="Send">➤</button></form>
+</main>
+<script src="js/config.js"></script>
+<script src="js/ai.js"></script>
+</body>
+</html>
