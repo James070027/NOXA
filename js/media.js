@@ -1,7 +1,7 @@
 // Encrypted photos and videos.
 const NoxaMedia = (() => {
   const LIMIT = 20 * 1024 * 1024;
-  const TYPES = /^(image\/(jpeg|png|gif|webp)|video\/(mp4|webm|quicktime)|audio\/(webm|mp4|ogg))$/;
+  const TYPES = /^(image\/(jpeg|png|gif|webp)|video\/(mp4|webm|quicktime)|audio\/(webm|mp4|ogg)|application\/(pdf|zip|msword|vnd\.ms-excel|vnd\.ms-powerpoint|vnd\.openxmlformats-officedocument\.[a-z.]+))$/;
   const urls = new Map();
   function parse(text) {
     if (text[0] !== '\u0001') return null;
@@ -17,12 +17,18 @@ const NoxaMedia = (() => {
     }
     return { reply: parse(text)?.r || null, body: text };
   }
-  const preview = text => { const { body } = unwrap(text), f = parse(body); return f ? { image: '📷 Photo', video: '🎬 Video', audio: '🎤 Voice message' }[kind(f)] : body; };
+  const preview = text => { const { body } = unwrap(text), f = parse(body), p = typeof NoxaWorld !== 'undefined' && NoxaWorld.parsePoll(body); if (p) return `📊 ${p.q}`; return f ? { image: '📷 Photo', video: '🎬 Video', audio: '🎤 Voice message', application: `📄 ${f.n || 'Document'}` }[kind(f)] : body; };
 
   async function load(box, f) {
     if (!urls.has(f.path)) {
       const data = await api(`/storage/v1/object/authenticated/media/${f.path}`, { file: true });
       urls.set(f.path, URL.createObjectURL(new Blob([await NoxaCrypto.openFile(data, f.key, f.iv)], { type: f.mime })));
+    }
+    if (kind(f) === 'application') {
+      const a = document.createElement('a');
+      a.href = urls.get(f.path); a.download = String(f.n || 'document'); a.className = 'doc';
+      a.textContent = `⬇ Save ${a.download}`;
+      box.replaceChildren(a); return;
     }
     const node = document.createElement({ image: 'img', video: 'video', audio: 'audio' }[kind(f)]);
     node.src = urls.get(f.path);
@@ -34,10 +40,19 @@ const NoxaMedia = (() => {
     text = unwrap(text).body;
     const f = parse(text);
     // The file named inside the message must be the one the message is attached to.
-    if (!f || f.path !== message.media_path) { box.textContent = text[0] === '\u0001' ? '⚠ This file could not be verified.' : text; return; }
+    if (!f || f.path !== message.media_path) {
+      box.textContent = text[0] === '\u0001' ? '⚠ This file could not be verified.' : text;
+      const place = text.match(/^📍 My location\n(https:\/\/maps\.google\.com\/\?q=-?[\d.]+,-?[\d.]+)$/);
+      if (place) {
+        const a = document.createElement('a'); a.href = place[1]; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.className = 'doc'; a.textContent = '📍 Open location in Maps';
+        box.replaceChildren(a);
+      }
+      if (/^(\p{Extended_Pictographic}\uFE0F?|\p{Regional_Indicator}{2}){1,3}$/u.test(text)) box.classList.add('sticker');
+      return;
+    }
     const button = document.createElement('button');
     button.className = 'text-btn';
-    button.textContent = { image: 'Loading photo…', video: `▶ Play video (${(f.size / 1048576).toFixed(1)} MB)`, audio: `▶ Voice message (${length(f.d || 0)})` }[kind(f)];
+    button.textContent = { image: 'Loading photo…', video: `▶ Play video (${(f.size / 1048576).toFixed(1)} MB)`, audio: `▶ Voice message (${length(f.d || 0)})`, application: `📄 ${f.n || 'Document'} (${(f.size / 1048576).toFixed(1)} MB)` }[kind(f)];
     const go = () => load(box, f).catch(() => { button.textContent = 'Could not open. Tap to retry.'; });
     button.onclick = go;
     box.append(button);
@@ -53,12 +68,11 @@ const NoxaMedia = (() => {
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
     return new Promise((ok, fail) => canvas.toBlob(b => b ? ok(b) : fail(new Error('Could not read that photo.')), 'image/jpeg', 0.82));
   }
-  async function sendFile(file, chat = chats.find(c => c.id === activeId), seconds) {
-    const reply = replyTo;
+  async function sendFile(file, chat = chats.find(c => c.id === activeId), seconds, reply = replyTo) {
     if (!chat || !file) return;
     try {
       if (chat.blocked) throw new Error('Messages are blocked in this chat.');
-      if (!/^(image|video|audio)\//.test(file.type)) throw new Error('Choose a photo or a video.');
+      if (!TYPES.test(file.type) && !/^(image|video|audio)\//.test(file.type)) throw new Error('Send a photo, video, PDF or Office document.');
       toast('Encrypting and sending…');
       const blob = file.type.startsWith('image/') ? await shrink(file) : file;
       if (!TYPES.test(blob.type)) throw new Error('That file type is not supported.');
@@ -66,7 +80,7 @@ const NoxaMedia = (() => {
       const sealed = await NoxaCrypto.sealFile(await blob.arrayBuffer());
       const path = `${chat.id}/${crypto.randomUUID()}`;
       await api(`/storage/v1/object/media/${path}`, { method: 'POST', raw: sealed.data, headers: { 'Content-Type': 'application/octet-stream' } });
-      await post(chat, '\u0001' + JSON.stringify({ path, key: sealed.key, iv: sealed.iv, mime: blob.type, size: blob.size, ...(seconds && { d: seconds }), ...(reply && { r: reply }) }), { media_path: path });
+      await post(chat, '\u0001' + JSON.stringify({ path, key: sealed.key, iv: sealed.iv, mime: blob.type, size: blob.size, ...(blob.type.startsWith('application/') && { n: String(file.name || 'document').slice(0, 120) }), ...(seconds && { d: seconds }), ...(reply && { r: reply }) }), { media_path: path });
       if (replyTo === reply) setReply(null);
       toast('Sent.'); poll();
     } catch (e) { toast(e.message); }
@@ -113,5 +127,5 @@ const NoxaMedia = (() => {
   $('recordSend').onclick = () => stopRecording(true);
   $('attachBtn').onclick = () => $('fileInput').click();
   $('fileInput').onchange = e => { sendFile(e.target.files[0]); e.target.value = ''; };
-  return { preview, fill, unwrap, recording: () => !!rec, clear() { stopRecording(false); urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); } };
+  return { preview, fill, unwrap, parse, sendFile, recording: () => !!rec, clear() { stopRecording(false); urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); } };
 })();

@@ -18,12 +18,13 @@ const NoxaCalls = (() => {
     $('callName').textContent = chatOf(call.chatId)?.title || '';
     $('callStatus').textContent = status;
   }
-  function tile(id, stream, label, muted) {
+  function tile(id, stream, label, muted, userId = id) {
     let box = $(`v-${id}`);
     if (!box) {
       box = el('div', 'tile'); box.id = `v-${id}`;
       const v = el('video'); v.autoplay = true; v.playsInline = true; v.muted = muted;
       box.append(v, el('span', '', label)); $('videos').append(box);
+      if (!call.video) { box.classList.add('voice'); box.append(paintAv(el('b', 'av xl'), userId === me.id ? me.display_name : label, userId)); }
     }
     box.firstChild.srcObject = stream; box.firstChild.play().catch(() => {});
   }
@@ -37,12 +38,48 @@ const NoxaCalls = (() => {
     if (call !== current) { stream.getTracks().forEach(t => t.stop()); return false; }
     current.stream = stream;
     ice = await api('/functions/v1/push', { method: 'POST', body: { action: 'ice' } }).catch(() => ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }));
-    tile('me', stream, 'You', true);
+    tile('me', stream, 'You', true, me.id);
+    $('flipCall').hidden = !current.video; current.facing = 'user';
     $('cameraCall').hidden = !current.video; $('muteCall').textContent = 'Mute'; $('cameraCall').textContent = 'Camera off';
     return call === current;
   }
+  let ringer = null, audio = null;
+  function quiet() { clearInterval(ringer); ringer = null; navigator.vibrate?.(0); }
+  function ring() {
+    quiet();
+    const beep = () => {
+      try {
+        audio ||= new AudioContext(); audio.resume();
+        [0, .25, .5, .75].forEach((at, i) => {
+          const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+          o.frequency.value = i % 2 ? 660 : 880; g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .22);
+          o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .23);
+        });
+      } catch {}
+      navigator.vibrate?.([500, 300, 500]);
+    };
+    beep(); ringer = setInterval(beep, 2000);
+  }
+  async function flip() {
+    const current = call, old = current?.stream?.getVideoTracks()[0];
+    if (!old) return;
+    const facing = current.facing === 'user' ? 'environment' : 'user';
+    old.stop(); // many phones allow only one camera at a time
+    const open = mode => navigator.mediaDevices.getUserMedia({ video: { width: 480, facingMode: mode } });
+    let fresh;
+    try { fresh = await open(facing); current.facing = facing; }
+    catch { toast('Could not switch camera.'); fresh = await open(current.facing).catch(() => null); }
+    if (!fresh) return;
+    const track = fresh.getVideoTracks()[0];
+    if (call !== current) return track.stop();
+    track.enabled = old.enabled;
+    current.stream.removeTrack(old); current.stream.addTrack(track);
+    current.peers.forEach(pc => pc.getSenders().find(s => s.track?.kind === 'video')?.replaceTrack(track));
+    tile('me', current.stream, 'You', true, me.id);
+  }
   function stop(message) {
     if (!call) return;
+    quiet();
     clearTimeout(call.ringing);
     call.peers.forEach(pc => pc.close());
     call.stream?.getTracks().forEach(t => t.stop());
@@ -73,6 +110,7 @@ const NoxaCalls = (() => {
   async function accept() {
     const current = call, chat = current && chatOf(current.chatId);
     if (!chat || current.joined) return;
+    quiet();
     screen('live', 'Connecting…');
     try {
       if (!await prepare(current)) return;
@@ -120,7 +158,7 @@ const NoxaCalls = (() => {
       if (current) { if (!same) await signal(chat, person, { type: 'decline', call: data.call }); return true; }
       call = { id: data.call, chatId: chat.id, video: !!data.video, peers: new Map(), joined: false, from: person.id };
       screen('incoming', `${chat.is_group ? person.display_name + ': ' : ''}Incoming ${data.video ? 'video' : 'voice'} call`);
-      navigator.vibrate?.([500, 300, 500, 300, 500]);
+      ring();
       const incoming = call;
       incoming.ringing = setTimeout(() => { if (call === incoming && !incoming.joined) stop('Missed call.'); }, 45000);
       return true;
@@ -160,6 +198,7 @@ const NoxaCalls = (() => {
   $('videoBtn').onclick = () => begin(true);
   $('acceptCall').onclick = accept;
   $('declineCall').onclick = () => hangUp('decline');
+  $('flipCall').onclick = flip;
   $('endCall').onclick = () => hangUp();
   $('muteCall').onclick = () => { const t = call?.stream?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; $('muteCall').textContent = t.enabled ? 'Mute' : 'Unmute'; } };
   $('cameraCall').onclick = () => { const t = call?.stream?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; $('cameraCall').textContent = t.enabled ? 'Camera off' : 'Camera on'; } };

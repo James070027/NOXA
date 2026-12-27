@@ -15,6 +15,22 @@ async function load() {
   $('claimForm').hidden = !!s;
   $('stats').hidden = !s;
   if (s) for (const [key, value] of Object.entries(s)) $(key).textContent = value;
+  if (s) await reports();
+}
+async function reports() {
+  const list = await call('/rest/v1/rpc/admin_reports', {}) || [];
+  const node = (tag, text) => { const n = document.createElement(tag); n.textContent = text; return n; };
+  $('reports').replaceChildren(node('h3', list.length ? 'Reported channels' : 'No reported channels'), ...list.map(c => {
+    const box = node('div', ''), remove = node('button', 'Remove channel');
+    box.className = 'report';
+    remove.className = 'primary';
+    remove.onclick = async () => {
+      if (!confirm(`Remove "${c.name}" and all its posts for good?`)) return;
+      try { await call('/rest/v1/rpc/admin_remove_channel', { ch: c.id }); await reports(); } catch (err) { toast(err.message); }
+    };
+    box.append(node('b', `${c.name} · @${c.owner} · ${c.reports} report(s)`), node('p', c.about), ...(c.posts || []).map(p => node('p', `“${p}”`)), remove);
+    return box;
+  }));
 }
 $('loginForm').onsubmit = async e => {
   e.preventDefault();
