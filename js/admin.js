@@ -31,6 +31,22 @@ async function reports() {
     box.append(node('b', `${c.name} · @${c.owner} · ${c.reports} report(s)`), node('p', c.about), ...(c.posts || []).map(p => node('p', `“${p}”`)), remove);
     return box;
   }));
+  const people = await call('/rest/v1/rpc/admin_user_reports', {}) || [];
+  $('reports').append(node('h3', people.length ? 'Reported people' : 'No reported people'), ...people.map(p => {
+    const box = node('div', '');
+    box.className = 'report';
+    const act = (label, remove, question) => {
+      const b = node('button', label); b.className = 'primary';
+      b.onclick = async () => {
+        if (!confirm(question)) return;
+        try { await call('/rest/v1/rpc/admin_handle_report', { target: p.id, remove }); await reports(); } catch (err) { toast(err.message); }
+      };
+      return b;
+    };
+    box.append(node('b', `${p.name} · @${p.handle} · ${p.reports} report(s)`), ...p.reasons.map(r => node('p', `“${r}”`)),
+      act('Dismiss reports', false, `Dismiss the reports about @${p.handle}?`), act('Delete this account', true, `Delete @${p.handle} and all their chats for good? This cannot be undone.`));
+    return box;
+  }));
 }
 $('loginForm').onsubmit = async e => {
   e.preventDefault();

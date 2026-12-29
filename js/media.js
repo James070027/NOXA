@@ -17,7 +17,7 @@ const NoxaMedia = (() => {
     }
     return { reply: parse(text)?.r || null, body: text };
   }
-  const preview = text => { const { body } = unwrap(text), f = parse(body), p = typeof NoxaWorld !== 'undefined' && NoxaWorld.parsePoll(body); if (p) return `📊 ${p.q}`; return f ? { image: '📷 Photo', video: '🎬 Video', audio: '🎤 Voice message', application: `📄 ${f.n || 'Document'}` }[kind(f)] : body; };
+  const preview = text => { const { body } = unwrap(text), f = parse(body), p = typeof NoxaWorld !== 'undefined' && NoxaWorld.parsePoll(body); if (p) return `📊 ${p.q}`; const ls = typeof NoxaFun !== 'undefined' && NoxaFun.parseList(body); if (ls) return `📝 ${ls.t}`; const bk = typeof NoxaG4 !== 'undefined' && NoxaG4.parseBook(body); if (bk) return `💰 ${bk.t}`; const ev = typeof NoxaPlus !== 'undefined' && NoxaPlus.parseEvent(body); if (ev) return `📅 ${ev.n}`; return f?.v ? '👁 View-once photo' : f ? { image: '📷 Photo', video: '🎬 Video', audio: '🎤 Voice message', application: `📄 ${f.n || 'Document'}` }[kind(f)] : body; };
 
   async function load(box, f) {
     if (!urls.has(f.path)) {
@@ -50,6 +50,7 @@ const NoxaMedia = (() => {
       if (/^(\p{Extended_Pictographic}\uFE0F?|\p{Regional_Indicator}{2}){1,3}$/u.test(text)) box.classList.add('sticker');
       return;
     }
+    if (f.v) return NoxaSafety.drawOnce(box, f, message);
     const button = document.createElement('button');
     button.className = 'text-btn';
     button.textContent = { image: 'Loading photo…', video: `▶ Play video (${(f.size / 1048576).toFixed(1)} MB)`, audio: `▶ Voice message (${length(f.d || 0)})`, application: `📄 ${f.n || 'Document'} (${(f.size / 1048576).toFixed(1)} MB)` }[kind(f)];
@@ -68,7 +69,7 @@ const NoxaMedia = (() => {
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
     return new Promise((ok, fail) => canvas.toBlob(b => b ? ok(b) : fail(new Error('Could not read that photo.')), 'image/jpeg', 0.82));
   }
-  async function sendFile(file, chat = chats.find(c => c.id === activeId), seconds, reply = replyTo) {
+  async function sendFile(file, chat = chats.find(c => c.id === activeId), seconds, reply = replyTo, once = false) {
     if (!chat || !file) return;
     try {
       if (chat.blocked) throw new Error('Messages are blocked in this chat.');
@@ -80,7 +81,7 @@ const NoxaMedia = (() => {
       const sealed = await NoxaCrypto.sealFile(await blob.arrayBuffer());
       const path = `${chat.id}/${crypto.randomUUID()}`;
       await api(`/storage/v1/object/media/${path}`, { method: 'POST', raw: sealed.data, headers: { 'Content-Type': 'application/octet-stream' } });
-      await post(chat, '\u0001' + JSON.stringify({ path, key: sealed.key, iv: sealed.iv, mime: blob.type, size: blob.size, ...(blob.type.startsWith('application/') && { n: String(file.name || 'document').slice(0, 120) }), ...(seconds && { d: seconds }), ...(reply && { r: reply }) }), { media_path: path });
+      await post(chat, '\u0001' + JSON.stringify({ path, key: sealed.key, iv: sealed.iv, mime: blob.type, size: blob.size, ...(blob.type.startsWith('application/') && { n: String(file.name || 'document').slice(0, 120) }), ...(seconds && { d: seconds }), ...(reply && { r: reply }), ...(once && { v: 1 }) }), { media_path: path, ...(once && { view_once: true }) });
       if (replyTo === reply) setReply(null);
       toast('Sent.'); poll();
     } catch (e) { toast(e.message); }

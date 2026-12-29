@@ -164,7 +164,7 @@ App lock|Kufuli ya programu|Verrouillage|قفل التطبيق|Bloqueo de app|Bl
 Sign out|Ondoka kwenye akaunti|Se déconnecter|تسجيل الخروج|Cerrar sesión|Terminar sessão|退出登录|साइन आउट
 Delete account|Futa akaunti|Supprimer le compte|حذف الحساب|Eliminar cuenta|Excluir conta|删除账号|खाता हटाएँ
 Delete|Futa|Supprimer|حذف|Eliminar|Excluir|删除|हटाएँ
-Write a private message…|Andika ujumbe wa siri…|Écrivez un message privé…|اكتب رسالة خاصة…|Escribe un mensaje privado…|Escreva uma mensagem privada…|输入私密消息…|निजी संदेश लिखें…
+Message|Andika ujumbe wa siri…|Écrivez un message privé…|اكتب رسالة خاصة…|Escribe un mensaje privado…|Escreva uma mensagem privada…|输入私密消息…|निजी संदेश लिखें…
 ↩ Reply|↩ Jibu|↩ Répondre|↩ رد|↩ Responder|↩ Responder|↩ 回复|↩ जवाब दें
 ↪ Forward|↪ Sambaza|↪ Transférer|↪ إعادة توجيه|↪ Reenviar|↪ Encaminhar|↪ 转发|↪ आगे भेजें
 ✎ Edit|✎ Hariri|✎ Modifier|✎ تعديل|✎ Editar|✎ Editar|✎ 编辑|✎ संपादित करें
@@ -180,6 +180,12 @@ About|Kuhusu|À propos|نبذة|Info|Sobre|简介|परिचय
 Welcome back.|Karibu tena.|Bon retour.|مرحبًا بعودتك.|Bienvenido de nuevo.|Bem-vindo de volta.|欢迎回来。|वापसी पर स्वागत है।
 Username|Jina la mtumiaji|Nom d'utilisateur|اسم المستخدم|Usuario|Nome de usuário|用户名|यूज़रनेम
 Password|Nenosiri|Mot de passe|كلمة المرور|Contraseña|Senha|密码|पासवर्ड
+Welcome to NOXA|Karibu NOXA|Bienvenue sur NOXA|مرحبًا بك في NOXA|Te damos la bienvenida a NOXA|Boas-vindas ao NOXA|欢迎使用 NOXA|NOXA में आपका स्वागत है
+Simple, private messaging for you and the people you care about.|Ujumbe rahisi na wa faragha kwako na unaowajali.|Une messagerie simple et privée pour vous et vos proches.|مراسلة بسيطة وخاصة لك ولمن تحب.|Mensajería simple y privada para ti y los tuyos.|Mensagens simples e privadas para você e quem você ama.|简单私密的聊天，属于你和你在乎的人。|आपके और आपके अपनों के लिए सरल, निजी संदेश।
+Your messages are end-to-end encrypted.|Ujumbe wako umesimbwa mwanzo hadi mwisho.|Vos messages sont chiffrés de bout en bout.|رسائلك مشفّرة من طرف إلى طرف.|Tus mensajes están cifrados de extremo a extremo.|Suas mensagens são criptografadas de ponta a ponta.|你的消息经过端到端加密。|आपके संदेश एंड-टू-एंड एन्क्रिप्टेड हैं।
+I have an account|Nina akaunti|J'ai un compte|لدي حساب|Ya tengo una cuenta|Já tenho uma conta|我已有账户|मेरा खाता है
+Chats|Soga|Discussions|الدردشات|Chats|Conversas|聊天|चैट
+Me|Mimi|Moi|أنا|Yo|Eu|我|मैं
 Sign in|Ingia|Se connecter|تسجيل الدخول|Iniciar sesión|Entrar|登录|साइन इन`;
   const lang = store.get('noxa-lang') || 'en', column = LANGS.indexOf(lang) + 1;
   const table = new Map(WORDS.trim().split('\n').map(line => { const w = line.split('|'); return [w[0], w[column]]; }));

@@ -25,6 +25,11 @@ const NoxaCrypto = (() => {
     const raw = await s.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, lockKey, unb64(wrappedKey));
     return s.importKey('pkcs8', raw, curve, false, ['deriveBits']); // cannot be exported again
   }
+  // Lock the same private key with a different password or recovery code.
+  async function rewrap(oldKey, wrappedKey, iv, newKey) {
+    const raw = await s.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, oldKey, unb64(wrappedKey)), fresh = crypto.getRandomValues(new Uint8Array(12));
+    return { wrappedKey: b64(await s.encrypt({ name: 'AES-GCM', iv: fresh }, newKey, raw)), iv: b64(fresh) };
+  }
   async function chatKey(myPrivate, theirPublic, chatId) {
     const pub = await s.importKey('raw', unb64(theirPublic), curve, false, []);
     const shared = await s.deriveBits({ name: 'ECDH', public: pub }, myPrivate, 256);
@@ -52,5 +57,5 @@ const NoxaCrypto = (() => {
     return { data, key, iv: b64(iv) };
   }
   const openFile = async (data, key, iv) => s.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await importKey(key), data);
-  return { newKey, importKey, sealFile, openFile, fromPassword, newIdentity, unlock, chatKey, seal, open, safetyNumber };
+  return { newKey, importKey, sealFile, openFile, fromPassword, newIdentity, unlock, rewrap, chatKey, seal, open, safetyNumber };
 })();

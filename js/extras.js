@@ -1,31 +1,42 @@
 // Look and feel, profiles, stickers, location, forwarding and offline use.
 const NoxaExtras = (() => {
   // ---------- Appearance (kept on this phone only) ----------
-  const look = Object.assign({ theme: 'dark', size: '14', font: 'standard', wall: 'plain' }, store.get('noxa-look'));
+  const look = Object.assign({ theme: 'light', accent: 'blue', size: '14', font: 'standard', wall: 'plain' }, store.get('noxa-look2'));
   function paint() {
     const d = document.documentElement;
-    d.dataset.theme = look.theme; d.dataset.font = look.font; d.dataset.wall = look.wall;
+    d.dataset.theme = look.theme; d.dataset.accent = look.accent; d.dataset.font = look.font; d.dataset.wall = look.wall;
+    document.querySelector('meta[name=theme-color]').content = look.theme === 'dark' ? '#07090b' : '#ffffff';
+    document.querySelectorAll('#dots button').forEach(b => b.setAttribute('aria-pressed', b.dataset.accent === look.accent));
     d.style.setProperty('--chat-size', `${look.size}px`);
   }
   paint();
   for (const key of Object.keys(look).filter(k => $(`look-${k}`))) {
     const select = $(`look-${key}`);
     select.value = look[key];
-    select.onchange = () => { look[key] = select.value; store.set('noxa-look', look); paint(); };
+    select.onchange = () => { look[key] = select.value; store.set('noxa-look2', look); paint(); };
   }
 
+  const DOTS = { blue: '#1d7fe0', purple: '#7442e8', red: '#d8452f', black: '#1f2a30' };
+  document.querySelectorAll('#dots button').forEach(b => {
+    b.style.background = DOTS[b.dataset.accent];
+    b.onclick = () => { look.accent = b.dataset.accent; store.set('noxa-look2', look); paint(); };
+  });
+
   // ---------- Offline: keep what is already encrypted, so chats open without internet ----------
+  const photoKey = () => `noxa-photos-${session.userId}`;
   const boxKey = () => `noxa-offline-${session.userId}`, outKey = () => `noxa-outbox-${session.userId}`;
   function save() {
     if (!session || !me) return;
     const kept = [...messages.values()].filter(live).sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(-300);
     store.set(boxKey(), { me, convs, members, people, blocks, messages: kept });
+    store.set(photoKey(), [...avatars]);
   }
   function load() {
     const saved = store.get(boxKey());
     if (!saved) return false;
     ({ me, convs, members, people, blocks } = saved);
     saved.messages.forEach(m => messages.set(m.id, m));
+    for (const [id, photo] of store.get(photoKey()) || []) avatars.set(id, photo);
     return true;
   }
   const waiting = () => store.get(outKey()) || [];
@@ -42,7 +53,7 @@ const NoxaExtras = (() => {
       }
     } finally { flushing = false; }
   }
-  function forget() { store.remove(boxKey()); store.remove(outKey()); }
+  function forget() { store.remove(boxKey()); store.remove(outKey()); store.remove(photoKey()); }
   addEventListener('online', () => { if (me) poll(); });
 
   // ---------- A small sheet used by stickers and forwarding ----------
@@ -75,7 +86,7 @@ const NoxaExtras = (() => {
 
   // ---------- Forwarding ----------
   function forward(message, text) {
-    const list = chats.filter(c => !c.blocked).map(c => button(c.title, async () => {
+    const list = chats.filter(c => !c.blocked && !c.pending).map(c => button(c.title, async () => {
       try {
         const body = NoxaMedia.unwrap(text).body, file = NoxaMedia.parse(body);
         if (!file) return sendText(c, body);

@@ -1,6 +1,6 @@
 // Status, group members, pinned chats and the app lock.
 const NoxaMore = (() => {
-  const contacts = () => chats.filter(c => !c.is_group && !c.blocked).map(c => c.other);
+  const contacts = () => chats.filter(c => !c.is_group && !c.blocked && !c.pending && !c.waiting).map(c => c.other);
   const button = (label, run, className = 'primary') => { const b = el('button', className, label); b.type = 'button'; b.onclick = run; return b; };
   function sheet(...nodes) { $('actionList').replaceChildren(...nodes); $('actions').classList.add('open'); }
   const close = () => $('actions').classList.remove('open');

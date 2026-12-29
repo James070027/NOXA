@@ -28,6 +28,7 @@ const avatars = new Map(); // profile photos, downloaded only when they change
 let replyTo = null, editing = null, extras = { typing: [], reactions: [] }, typedAt = 0;
 const seenHere = new Map(); // newest message time I have looked at, per chat
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+let myReads = {};
 let status = new Map(), serverNow = 0, newestAt = null; // online, delivered and read
 
 function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 3500); }
@@ -40,7 +41,8 @@ async function http(path, { method = 'GET', body, token, headers = {}, raw, file
   } catch { throw new Error('No connection. Check your internet.'); }
   if (file && res.ok) return res.arrayBuffer();
   const data = await res.json().catch(() => null);
-  if (!res.ok) { const e = new Error(data?.error_description || data?.msg || data?.message || data?.error || 'Something went wrong.'); e.status = res.status; throw e; }
+  if (!res.ok) { if (data?.message === 'request') data.message = 'They have not accepted yet. Before that you can send 3 text messages only.';
+    const e = new Error(data?.error_description || data?.msg || data?.message || data?.error || 'Something went wrong.'); e.status = res.status; throw e; }
   return data;
 }
 function keepSession(d) {
@@ -89,6 +91,7 @@ async function submitAuth(e) {
     const [backup] = await api(`/rest/v1/key_backups?select=wrapped_key,iv&user_id=eq.${session.userId}`);
     privateKey = await NoxaCrypto.unlock(lockKey, backup.wrapped_key, backup.iv);
     await keyDb('readwrite', s => s.put(privateKey, session.userId));
+    if (!creating) NoxaSafety.announce();
     $('authForm').reset();
     await start();
   } catch (err) {
@@ -99,7 +102,7 @@ async function signOut() {
   if (session) {
     NoxaExtras.forget();
     // Nothing of mine stays on a shared phone.
-    for (const key of [`noxa-ai-${session.userId}`, `noxa-pinned-${session.userId}`, 'noxa-pin']) store.remove(key);
+    for (const key of [`noxa-ai-${session.userId}`, `noxa-pinned-${session.userId}`, `noxa-prefs-${session.userId}`, `noxa-trip-places-${session.userId}`, 'noxa-wall', 'noxa-memory-seen', 'noxa-pin']) store.remove(key);
   }
   run++; clearTimeout(pollTimer);
   NoxaCalls.stop();
@@ -111,8 +114,8 @@ async function signOut() {
   store.remove('noxa-session');
   session = privateKey = me = null; chats = []; activeId = null; chatKeys.clear(); lastDrawn = '';
   messages = new Map(); convs = []; members = []; people = []; blocks = []; fetchedAll = newest = 0; NoxaMedia.clear();
-  status = new Map(); serverNow = 0; newestAt = null;
-  avatars.clear(); setReply(null); seenHere.clear(); extras = { typing: [], reactions: [] };
+  status = new Map(); serverNow = 0; newestAt = null; myReads = {};
+  avatars.clear(); drafts.clear(); setReply(null); seenHere.clear(); extras = { typing: [], reactions: [] };
   $('chatList').replaceChildren(); $('thread').replaceChildren(); $('input').value = '';
   $('main').classList.remove('mobile-open');
   document.querySelectorAll('.modal-layer').forEach(m => m.classList.remove('open'));
@@ -148,7 +151,7 @@ async function keyFor(chat) {
   return chatKeys.get(chat.id);
 }
 async function read(chat, m) {
-  if (m.deleted) return '🚫 This message was deleted';
+  if (m.deleted) return m.opened ? '👁 Photo opened' : '🚫 This message was deleted';
   try { return await NoxaCrypto.open(await keyFor(chat), m.ciphertext, m.iv, `${chat.id}|${m.sender_id}`); }
   catch { return '⚠ This message could not be verified.'; }
 }
@@ -160,7 +163,7 @@ function buildChats() {
     const rows = members.filter(m => m.conversation_id === c.id);
     const others = rows.filter(m => m.user_id !== me.id).map(m => people.find(p => p.id === m.user_id)).filter(Boolean);
     const other = c.is_group ? null : others[0];
-    return { ...c, others, other, mine: rows.find(m => m.user_id === me.id), title: c.is_group ? c.name : other?.display_name, blocked: !!other && blocks.some(b => b.blocked === other.id), last: chatMessages(c.id).pop() };
+    return { ...c, others, other, mine: rows.find(m => m.user_id === me.id), pending: !c.is_group && rows.some(m => m.user_id === me.id && m.accepted === false), waiting: !c.is_group && rows.some(m => m.user_id !== me.id && m.accepted === false), title: c.is_group ? c.name : other?.display_name, blocked: !!other && blocks.some(b => b.blocked === other.id), last: chatMessages(c.id).pop() };
   }).filter(c => c.mine && c.title)
     .sort((a, b) => (b.last?.created_at || b.created_at).localeCompare(a.last?.created_at || a.created_at));
 }
@@ -179,9 +182,10 @@ async function refresh() {
     ]);
     if (mine !== run) return;
     [convs, members, people, blocks] = all; fetchedAll = Date.now();
-    await syncAvatars(mine);
+    syncAvatars(session.userId).then(changed => { if (changed && me) drawList(run); }).catch(() => {});
   }
   buildChats();
+  await drawList(mine);
   await syncStatus(mine);
   await syncExtras(mine);
   NoxaExtras.save();
@@ -196,13 +200,15 @@ async function syncExtras(mine) {
   if (mine === run && chat === activeId) extras = data || { typing: [], reactions: chat ? extras.reactions : [] };
 }
 function unread(chat) {
-  const since = Math.max(Date.parse(chat.mine.read_at || 0) || 0, seenHere.get(chat.id) || 0);
+  const since = Math.max(Date.parse(chat.mine.read_at || 0) || 0, seenHere.get(chat.id) || 0, Date.parse(myReads[chat.id] || 0) || 0);
   return chatMessages(chat.id).filter(m => !m.deleted && m.sender_id !== me.id && Date.parse(m.created_at) > since).length;
 }
 // Tell the server I am here and what I have received and seen; get the same back about others.
 async function syncStatus(mine) {
   const data = await api('/rest/v1/rpc/sync_status', { method: 'POST', body: { upto: newestAt, seen_chat: looking() ? activeId : null } }).catch(() => null);
   if (mine !== run || !data) return;
+  if (data.revoked) { await signOut(); return toast('This phone was signed out from another device.'); }
+  myReads = data.mine || {};
   serverNow = Date.parse(data.now);
   status = new Map(data.chats.map(s => [s.chat, s]));
 }
@@ -222,22 +228,30 @@ function drawTicks(chat) {
     tick.title = state === 'read' ? 'Seen' : state === 'delivered' ? 'Delivered' : 'Sent';
   });
 }
-async function syncAvatars(mine) {
+let photosBusy = false;
+async function syncAvatars(who) {
+  if (photosBusy) return false;
+  photosBusy = true;
+  try { return await loadAvatars(who); } finally { photosBusy = false; }
+}
+async function loadAvatars(who) {
+  const before = [...avatars.values()].map(a => a.updated_at).join();
   const have = await api('/rest/v1/avatars?select=user_id,updated_at').catch(() => null);
-  if (mine !== run || !have) return;
+  if (session?.userId !== who || !have) return;
   const stale = have.filter(a => avatars.get(a.user_id)?.updated_at !== a.updated_at).map(a => a.user_id);
   const fresh = stale.length ? await api(`/rest/v1/avatars?select=user_id,image,updated_at&user_id=in.(${stale.join(',')})`).catch(() => []) : [];
-  if (mine !== run) return;
+  if (session?.userId !== who) return;
   fresh.forEach(a => avatars.set(a.user_id, a));
   const groups = await api('/rest/v1/group_photos?select=conversation_id,updated_at').catch(() => []);
   for (const g of groups.filter(g => avatars.get(g.conversation_id)?.updated_at !== g.updated_at)) {
     const [row] = await api(`/rest/v1/group_photos?select=image,updated_at&conversation_id=eq.${g.conversation_id}`).catch(() => []);
-    if (mine !== run) return;
+    if (session?.userId !== who) return;
     if (row) avatars.set(g.conversation_id, row);
   }
   for (const id of avatars.keys()) if (!have.some(a => a.user_id === id) && !groups.some(g => g.conversation_id === id)) avatars.delete(id);
-  paintAv($('myAv'), me.display_name, me.id);
+  showMe();
   $('photoRemove').hidden = !avatars.has(me.id);
+  return before !== [...avatars.values()].map(a => a.updated_at).join();
 }
 function paintAv(node, name, userId) {
   const image = avatars.get(userId)?.image;
@@ -299,9 +313,9 @@ function actions(chat, m, text) {
   const mineNow = $('thread').querySelector(`.msg[data-id="${CSS.escape(m.id)}"]`)?.dataset.mine;
   row.append(...EMOJI.map(x => button(x, () => react(chat, m, x, mineNow), x === mineNow ? 'on' : '')));
   sheet.replaceChildren(row, button('↩ Reply', () => { setReply(m.id, senderName(m), NoxaMedia.preview(text)); $('input').focus(); }));
-  sheet.append(button('↪ Forward', () => NoxaExtras.forward(m, text)));
+  if (!NoxaMedia.parse(NoxaMedia.unwrap(text).body)?.v && !NoxaG4.parseBook(NoxaMedia.unwrap(text).body) && !NoxaFun.parseList(NoxaMedia.unwrap(text).body)) sheet.append(button('↪ Forward', () => NoxaExtras.forward(m, text)));
   if (m.sender_id === me.id) {
-    if (!m.media_path && !NoxaWorld.parsePoll(text)) sheet.append(button('✎ Edit', () => setEdit(m, text)));
+    if (!m.media_path && !NoxaWorld.parsePoll(text) && !NoxaPlus.parseEvent(NoxaMedia.unwrap(text).body) && !NoxaG4.parseBook(NoxaMedia.unwrap(text).body) && !NoxaFun.parseList(NoxaMedia.unwrap(text).body)) sheet.append(button('✎ Edit', () => setEdit(m, text)));
     sheet.append(button('🗑 Delete for everyone', async () => {
       if (!confirm('Delete this message for everyone?')) return;
       try { await api('/rest/v1/rpc/delete_message', { method: 'POST', body: { msg: m.id } }); poll(); }
@@ -333,10 +347,12 @@ async function drawList(mine) {
   rows.sort((x, y) => pin(y.c) - pin(x.c));
   if (mine !== run) return;
   const list = $('chatList');
-  list.replaceChildren(...rows.filter(r => r.show).map(({ c, preview }) => {
-    const b = el('button', `chat${c.id === activeId ? ' active' : ''}`);
+  const plus = typeof NoxaPlus !== 'undefined' && NoxaPlus;
+  list.replaceChildren(...rows.filter(r => r.show && (q || ((!plus || plus.visible(r.c)) && (typeof NoxaG4 === 'undefined' || NoxaG4.visible(r.c))))).map(({ c, preview }) => {
+    const muted = plus && plus.muted(c.id);
+    const b = el('button', `chat${c.id === activeId ? ' active' : ''}${muted ? ' muted-chat' : ''}`);
     const meta = el('span', 'meta'), top = el('span');
-    top.append(el('strong', '', `${pin(c) ? '📌 ' : ''}${c.title}`), el('time', '', c.last ? clock(c.last.created_at) : ''));
+    top.append(el('strong', '', `${pin(c) ? '📌 ' : ''}${c.title}${muted ? ' 🔕' : ''}`), el('time', '', c.last ? clock(c.last.created_at) : ''));
     const line = el('span'), count = unread(c);
     line.append(el('p', '', preview));
     if (count) line.append(el('b', 'unread', count > 99 ? '99+' : count));
@@ -345,6 +361,8 @@ async function drawList(mine) {
     b.onclick = () => openChat(c.id);
     return b;
   }));
+  plus?.decorate(list);
+  if (typeof NoxaG4 !== 'undefined') NoxaG4.decorate(list);
   if (!chats.length) list.append(el('p', 'e2e-note', 'No chats yet. Tap ✎ and enter a friend’s username.'));
 }
 let drawing = false;
@@ -352,7 +370,7 @@ async function drawThread(mine) {
   const chat = chats.find(c => c.id === activeId);
   $('chatActions').hidden = $('chatRibbon').hidden = !chat;
   $('composer').hidden = !chat || NoxaMedia.recording();
-  if (!chat) { $('headName').textContent = 'NOXA'; $('headStatus').textContent = 'Choose a chat'; $('headAv').textContent = 'N'; $('thread').replaceChildren(); lastDrawn = ''; return; }
+  if (!chat) { $('headName').textContent = 'NOXA'; $('headStatus').textContent = 'Choose a chat'; $('headAv').textContent = 'N'; $('thread').replaceChildren(); lastDrawn = ''; if (typeof NoxaG4 !== 'undefined') NoxaG4.bar(null); return; }
   $('headName').textContent = chat.title;
   const typers = chat.others.filter(p => extras.typing.includes(p.id)).map(p => p.display_name);
   $('headStatus').textContent = typers.length ? (chat.is_group ? `${typers.join(', ')} typing…` : 'typing…')
@@ -362,6 +380,7 @@ async function drawThread(mine) {
   $('safetyBtn').hidden = false; $('safetyBtn').textContent = chat.is_group ? 'Members' : 'Safety';
   $('voiceBtn').hidden = $('videoBtn').hidden = chat.others.length > 3; // calls hold up to 4
   $('blockBtn').textContent = chat.is_group ? 'Leave' : chat.blocked ? 'Unblock' : 'Block';
+  if (typeof NoxaG4 !== 'undefined') NoxaG4.bar(chat);
   if (drawing) return;
   drawing = true;
   try {
@@ -389,7 +408,7 @@ async function drawThread(mine) {
       row.dataset.mine = reactions.find(r => r.user === me.id)?.emoji || '';
       if (chat.is_group && !out) stack.append(el('time', '', people.find(p => p.id === m.sender_id)?.display_name || 'Former member'));
       NoxaMedia.fill(bubble, text, m);
-      if (!m.deleted) { NoxaWorld.drawPoll(bubble, chat, m, NoxaMedia.unwrap(text).body, reactions.filter(r => r.emoji[0] === 'v')); NoxaWorld.mentions(bubble, chat); }
+      if (!m.deleted) { NoxaWorld.drawPoll(bubble, chat, m, NoxaMedia.unwrap(text).body, reactions.filter(r => r.emoji[0] === 'v')); NoxaWorld.mentions(bubble, chat); NoxaPlus.drawEvent(bubble, NoxaMedia.unwrap(text).body); if (typeof NoxaG4 !== 'undefined') NoxaG4.drawBook(bubble, chat, m, NoxaMedia.unwrap(text).body); if (typeof NoxaFun !== 'undefined') NoxaFun.drawList(bubble, chat, m, NoxaMedia.unwrap(text).body); }
       const { reply } = NoxaMedia.unwrap(text);
       row.dataset.q = reply || '';
       if (reply) {
@@ -418,12 +437,15 @@ async function drawThread(mine) {
       if (old) old.replaceWith(row); else { t.append(row); added++; }
     }
     drawTicks(chat);
+    if (typeof NoxaFun !== 'undefined') NoxaFun.days();
     if (looking() && rows.length) { const had = unread(chat); seenHere.set(chat.id, Date.parse(rows[rows.length - 1].created_at)); if (had) drawList(mine); }
     if (added && atBottom) t.scrollTop = t.scrollHeight;
   } finally { drawing = false; }
 }
+const drafts = new Map();
 function openChat(id) {
-  if (id !== activeId) { activeId = id; lastDrawn = ''; setReply(null); $('input').value = ''; $('thread').replaceChildren(); extras = { typing: [], reactions: [] }; typedAt = 0; }
+  $('main').querySelector('.jump')?.setAttribute('hidden', '');
+  if (id !== activeId) { if (activeId) drafts.set(activeId, $('input').value); activeId = id; lastDrawn = ''; setReply(null); $('input').value = drafts.get(id) || ''; $('thread').replaceChildren(); extras = { typing: [], reactions: [] }; typedAt = 0; }
   if (!convs.some(c => c.id === id)) fetchedAll = 0;
   $('main').classList.add('mobile-open');
   poll();
@@ -438,7 +460,8 @@ async function poll() {
       if (activeId) $('headStatus').textContent = 'No internet · showing saved messages';
     } else toast(e.message);
   }
-  if (mine === run && session) pollTimer = setTimeout(poll, 3000);
+  // With instant delivery on, the list only needs an occasional check. An open chat still shows typing and ticks.
+  if (mine === run && session) pollTimer = setTimeout(poll, window.NoxaLive?.ok && !activeId ? 20000 : 3000);
 }
 async function post(chat, content, extra = {}) {
   if (chat.others.some(keyChanged)) throw new Error('A security key changed. Do not send. Check with them in person.');
@@ -453,7 +476,7 @@ async function post(chat, content, extra = {}) {
 }
 async function send(e) {
   e.preventDefault();
-  const chat = chats.find(c => c.id === activeId), text = $('input').value.trim().replace(/[\u0001-\u0003]/g, '');
+  const chat = chats.find(c => c.id === activeId), text = $('input').value.trim().replace(/[\u0001-\u0006]/g, '');
   if (!chat || !text || send.busy) return;
   send.busy = true;
   const reply = replyTo;
@@ -479,14 +502,23 @@ async function addPerson(handle) {
     fetchedAll = 0; openChat(id);
   } catch (e) { toast(/not found/.test(e.message) ? 'No one has that username.' : e.message); }
 }
+function showMe() {
+  $('myName').textContent = $('meName').textContent = me.display_name; $('myHandle').textContent = $('meHandle').textContent = `@${me.handle}`;
+  paintAv($('myAv'), me.display_name, me.id); paintAv($('meAv'), me.display_name, me.id);
+  $('aiLink').hidden = $('aiTab').hidden = !CFG.aiUrl;
+}
 async function start() {
   const mine = ++run;
+  if (NoxaExtras.load()) {
+    showMe();
+    $('authScreen').classList.remove('open');
+    buildChats(); await drawList(mine);
+  }
   try { [me] = await api(`/rest/v1/profiles?select=id,handle,display_name,public_key&id=eq.${session.userId}`); }
-  catch (e) { if (!/No connection/.test(e.message) || !NoxaExtras.load()) throw e; }
+  catch (e) { if (!/No connection/.test(e.message) || !me) throw e; }
   if (mine !== run) return;
   if (!me) return signOut();
-  $('myName').textContent = me.display_name; $('myHandle').textContent = `@${me.handle}`;
-  $('aiLink').hidden = !CFG.aiUrl;
+  showMe();
   $('inviteLink').value = `${location.origin}${location.pathname}#add=${me.handle}`;
   NoxaQR.draw($('inviteQr'), $('inviteLink').value);
   $('authScreen').classList.remove('open');
@@ -498,6 +530,11 @@ async function start() {
 }
 
 // ---------- Buttons ----------
+const jump = el('button', 'jump', '↓'); jump.type = 'button'; jump.hidden = true; jump.setAttribute('aria-label', 'Go to newest message');
+$('composer').before(jump);
+const farUp = () => { const t = $('thread'); jump.hidden = !activeId || t.scrollHeight - t.scrollTop - t.clientHeight < 300; };
+$('thread').addEventListener('scroll', farUp, { passive: true });
+jump.onclick = () => $('thread').scrollTo({ top: $('thread').scrollHeight, behavior: 'smooth' });
 $('authForm').addEventListener('submit', submitAuth);
 $('switchBtn').onclick = () => setMode(!creating);
 $('composer').addEventListener('submit', send);
@@ -549,7 +586,7 @@ $('blockBtn').onclick = async () => {
   } catch (e) { toast(e.message); }
 };
 $('groupBtn').onclick = () => {
-  const contacts = chats.filter(c => !c.is_group && !c.blocked).map(c => c.other);
+  const contacts = chats.filter(c => !c.is_group && !c.blocked && !c.pending && !c.waiting).map(c => c.other);
   if (contacts.length < 2) return toast('Start a chat with at least two friends first.');
   $('contactList').replaceChildren(...contacts.map(p => {
     const label = el('label', 'check'), box = el('input'); box.type = 'checkbox'; box.value = p.id;
