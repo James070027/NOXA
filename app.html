@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://aidrndnxmezbqmgjsyzr.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'none'; form-action 'self'" />
+<meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://aidrndnxmezbqmgjsyzr.supabase.co wss://aidrndnxmezbqmgjsyzr.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'none'; form-action 'self'" />
 <meta name="referrer" content="no-referrer" />
-<meta name="theme-color" content="#07090b" /><title>NOXA — Messages</title>
+<meta name="theme-color" content="#ffffff" /><title>NOXA — Messages</title>
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" href="icons/icon-192.png" /><link rel="apple-touch-icon" href="icons/icon-192.png" />
 <link rel="stylesheet" href="css/app.css" />
+<link rel="stylesheet" href="css/theme.css" />
+<script src="js/look.js"></script>
 </head>
 <body>
 <div class="app">
@@ -22,6 +24,13 @@
     <button type="button" class="status-link" id="channelsBtn">📣 Channels</button>
     <div class="list" id="chatList"></div>
     <div class="side-foot"><div class="me"><span class="av av-me" id="myAv">ME</span><div><strong id="myName"></strong><small id="myHandle"></small></div><button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button></div></div>
+    <nav class="tabs">
+      <button type="button" data-tab="chats" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Chats</span></button>
+      <button type="button" data-tab="status"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>Status</span></button>
+      <button type="button" data-tab="channels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4l12 5V5zM19 9a4 4 0 0 1 0 6"/></svg><span>Channels</span></button>
+      <a data-tab="ai" id="aiTab" href="ai.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/></svg><span>AI</span></a>
+      <button type="button" data-tab="me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-6 15-6 16 0"/></svg><span>Me</span></button>
+    </nav>
   </aside>
   <main class="main" id="main">
     <header class="chat-head">
@@ -44,12 +53,27 @@
       <button type="button" class="comp-btn" id="attachBtn" aria-label="Send photo, video or document">＋</button>
       <button type="button" class="comp-btn" id="moreBtn" aria-label="Stickers, location and polls">☺</button>
       <input type="file" id="fileInput" accept="image/*,video/mp4,video/webm,video/quicktime,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip" hidden />
-      <div class="input-wrap"><textarea id="input" rows="2" maxlength="4000" placeholder="Write a private message…" aria-label="Message"></textarea></div>
+      <div class="input-wrap"><textarea id="input" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea></div>
       <button type="button" class="comp-btn" id="micBtn" aria-label="Record a voice message">🎤</button>
       <button class="send" type="submit" aria-label="Send message">➤</button>
     </form>
     <p class="hint">Photos, videos and documents up to 20 MB</p>
   </main>
+</div>
+
+<div class="welcome" id="welcome">
+  <div>
+    <select id="wLang" aria-label="Language"></select>
+    <svg viewBox="0 0 270 270" aria-hidden="true"><circle cx="135" cy="135" r="135" style="fill:var(--soft)"/>
+      <path d="M54 78h112a20 20 0 0 1 20 20v50a20 20 0 0 1-20 20H92l-38 28v-28a20 20 0 0 1-20-20V98a20 20 0 0 1 20-20z" style="fill:var(--accent)"/>
+      <path d="M62 108h94M62 136h62" style="stroke:var(--on);stroke-width:9;stroke-linecap:round"/>
+      <path d="M194 128h22a20 20 0 0 1 20 20v36a20 20 0 0 1-20 20v24l-32-24h-44a20 20 0 0 1-19-14l47-4c17 0 26-10 26-26z" style="fill:var(--accent);opacity:.4"/></svg>
+    <h1>Welcome to NOXA</h1>
+    <p>Simple, private messaging for you and the people you care about.</p>
+    <p class="note">Your messages are end-to-end encrypted.</p>
+    <button type="button" class="go" id="wCreate">Create account</button>
+    <button type="button" class="alt" id="wSignIn">I have an account</button>
+  </div>
 </div>
 
 <div class="modal-layer" id="authScreen">
@@ -64,7 +88,8 @@
       <small class="secure-note">Write your password down somewhere safe. If you lose it, nobody can recover your account or messages.</small></div>
     <button class="primary" type="submit" id="authBtn">Create account</button>
     <button class="skip" type="button" id="switchBtn">I already have an account</button>
-  </form>
+  <p class="privacy-link"><a href="privacy.html" target="_blank" rel="noopener">How NOXA protects you</a></p>
+</form>
 </div>
 
 <div class="modal-layer" id="newChat">
@@ -90,11 +115,14 @@
 <div class="modal-layer" id="settings">
   <div class="modal center-modal">
     <button class="modal-x" data-close="settings">×</button>
-    <h2>Settings</h2><p class="center-sub">Send this link to a friend so they can message you.</p>
-    <div class="setting"><div><strong>Mode</strong></div><select id="look-theme" aria-label="theme"><option value="dark">Dark</option><option value="light">Light</option></select></div>
+    <h2>Me</h2>
+    <button type="button" class="me-card" id="meCard"><span class="av" id="meAv"></span><span><strong id="meName"></strong><small id="meHandle"></small></span></button>
+    <div class="setting"><div><strong>Your colour</strong></div><div class="dots" id="dots"><button type="button" data-accent="blue" aria-label="Blue"></button><button type="button" data-accent="purple" aria-label="Purple"></button><button type="button" data-accent="red" aria-label="Red"></button><button type="button" data-accent="black" aria-label="Black"></button></div></div>
+    <p class="center-sub">Send this link to a friend so they can message you.</p>
+    <div class="setting"><div><strong>Mode</strong></div><select id="look-theme" aria-label="theme"><option value="light">Light</option><option value="dark">Dark</option></select></div>
     <div class="setting"><div><strong>Chat text size</strong></div><select id="look-size" aria-label="size"><option value="12">Small</option><option value="14">Medium</option><option value="17">Large</option><option value="20">Very large</option></select></div>
     <div class="setting"><div><strong>Chat font</strong></div><select id="look-font" aria-label="font"><option value="standard">Standard</option><option value="serif">Book</option><option value="round">Rounded</option><option value="mono">Typewriter</option></select></div>
-    <div class="setting"><div><strong>Chat background</strong></div><select id="look-wall" aria-label="wall"><option value="plain">Plain</option><option value="dots">Dots</option><option value="glow">Glow</option></select></div>
+    <div class="setting"><div><strong>Chat background</strong></div><select id="look-wall" aria-label="wall"><option value="plain">Plain</option><option value="dots">Dots</option><option value="glow">Glow</option><option value="sky">Sky</option><option value="sand">Sand</option><option value="lines">Lines</option><option value="photo">My photo</option></select></div>
     <div class="setting"><div><strong>Language</strong></div><select id="look-lang" aria-label="Language"><option class="no-tr" value="en">English</option><option class="no-tr" value="sw">Kiswahili</option><option class="no-tr" value="fr">Français</option><option class="no-tr" value="ar">العربية</option><option class="no-tr" value="es">Español</option><option class="no-tr" value="pt">Português</option><option class="no-tr" value="zh">中文</option><option class="no-tr" value="hi">हिन्दी</option></select></div>
     <div class="setting"><div><strong>Profile photo</strong><small>Seen by people you chat with.</small></div><button class="text-btn" id="photoBtn">Choose</button><button class="text-btn danger-text" id="photoRemove" hidden>Remove</button></div>
     <input type="file" id="photoInput" accept="image/*" hidden />
@@ -158,5 +186,10 @@
 <script src="js/extras.js"></script>
 <script src="js/more.js"></script>
 <script src="js/world.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/chatplus.js"></script>
+<script src="js/safety.js"></script>
+<script src="js/group4.js"></script>
+<script src="js/fun.js"></script>
 </body>
 </html>
