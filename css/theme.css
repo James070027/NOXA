@@ -166,3 +166,5 @@ button{touch-action:manipulation}
 .memory[hidden]{display:none}
 .memory .text-btn{font-size:13px}
 .memory .text-btn:first-child{flex:1;text-align:left;color:inherit}
+
+.modal .check input{width:20px;height:20px;flex:none;accent-color:#1e7fe0}.modal .check a{color:#1e7fe0}
