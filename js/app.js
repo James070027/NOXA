@@ -63,6 +63,16 @@ async function api(path, options = {}) {
 }
 
 // ---------- Accounts ----------
+// A random code for this browser, so a phone whose account the owner removed cannot simply make another.
+function deviceId() {
+  try {
+    let d = localStorage.getItem('noxa-device') || (document.cookie.match(/noxa_d=([a-f0-9]{32})/) || [])[1];
+    if (!d) d = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem('noxa-device', d);
+    document.cookie = `noxa_d=${d}; max-age=34560000; path=${location.pathname.replace(/[^/]*$/, '')}; SameSite=Lax`;
+    return d;
+  } catch { return ''; }
+}
 let creating = true;
 function setMode(isNew) {
   creating = isNew;
@@ -80,12 +90,13 @@ async function submitAuth(e) {
   if (creating && !name) return toast('Please enter your name.');
   if (creating && password.length < 12) return toast('Use at least 12 characters. A short sentence works well.');
   if (creating && password !== $('password2').value) return toast('The two passwords do not match.');
+  if (creating && !$('agree').checked) return toast('Please read and accept the rules first.');
   const btn = $('authBtn'); btn.disabled = true; btn.textContent = 'Please wait…';
   try {
     const { authSecret, lockKey } = await NoxaCrypto.fromPassword(handle, password);
     if (creating) {
       const id = await NoxaCrypto.newIdentity(lockKey);
-      await http('/functions/v1/signup', { method: 'POST', body: { handle, display_name: name, auth_secret: authSecret, public_key: id.publicKey, wrapped_key: id.wrappedKey, iv: id.iv } });
+      await http('/functions/v1/signup', { method: 'POST', body: { handle, display_name: name, auth_secret: authSecret, public_key: id.publicKey, wrapped_key: id.wrappedKey, iv: id.iv, device: deviceId() } });
     }
     keepSession(await http('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: `${handle}@noxa.invalid`, password: authSecret } }));
     const [backup] = await api(`/rest/v1/key_backups?select=wrapped_key,iv&user_id=eq.${session.userId}`);
@@ -509,6 +520,7 @@ function showMe() {
 }
 async function start() {
   const mine = ++run;
+  api('/rest/v1/rpc/note_device', { method: 'POST', body: { device: deviceId() } }).catch(() => {});
   if (NoxaExtras.load()) {
     showMe();
     $('authScreen').classList.remove('open');

@@ -93,7 +93,6 @@ const NoxaFun = (() => {
       edit(list);
       const sealed = await NoxaCrypto.seal(await keyFor(chat), pack(list), `${chat.id}|${m.sender_id}`);
       if (await api('/rest/v1/rpc/edit_shared', { method: 'POST', body: { msg: id, new_ciphertext: sealed.ciphertext, new_iv: sealed.iv, seen: m.changed_at || null } })) {
-        NoxaPush.notify(chat.id, 'message');
         return poll();
       }
     }

@@ -44,7 +44,7 @@ async function reports() {
       return b;
     };
     box.append(node('b', `${p.name} · @${p.handle} · ${p.reports} report(s)`), ...p.reasons.map(r => node('p', `“${r}”`)),
-      act('Dismiss reports', false, `Dismiss the reports about @${p.handle}?`), act('Delete this account', true, `Delete @${p.handle} and all their chats for good? This cannot be undone.`));
+      act('Dismiss reports', false, `Dismiss the reports about @${p.handle}?`), act('Delete this account', true, `Delete @${p.handle} and all their chats for good, and block their phone from making a new account? This cannot be undone.`));
     return box;
   }));
 }
